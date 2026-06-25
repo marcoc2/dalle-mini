@@ -5,6 +5,7 @@ import sys
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
 os.environ["HF_HUB_DOWNLOAD_TIMEOUT"] = "1200"
 os.environ["HF_HUB_ETAG_TIMEOUT"] = "120"
+os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
 
 # Monkeypatch transformers to avoid importing broken PyTorch
 import transformers.utils.import_utils as import_utils
