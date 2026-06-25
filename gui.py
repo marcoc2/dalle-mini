@@ -69,11 +69,13 @@ class ModelLoaderWorker(QThread):
             model, params = DalleBart.from_pretrained(
                 self.model_id, dtype=jnp.float16, _do_init=False
             )
+            params = jax.device_put(params)
 
             self.status.emit("Carregando pesos do VQGAN (~300 MB)...")
             vqgan, vqgan_params = VQModel.from_pretrained(
                 "dalle-mini/vqgan_imagenet_f16_16384", _do_init=False
             )
+            vqgan_params = jax.device_put(vqgan_params)
 
             self.status.emit("Criando funções compiladas do JAX...")
             
@@ -132,6 +134,7 @@ class GenerationWorker(QThread):
         try:
             self.progress.emit(2, "Processando prompt...")
             tokenized_prompt = self.processor([self.prompt])
+            tokenized_prompt = jax.device_put(tokenized_prompt)
 
             # Setup PRNG key
             seed = random.randint(0, 2**32 - 1)
