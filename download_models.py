@@ -36,11 +36,16 @@ def download():
     processor = DalleBartProcessor.from_pretrained("dalle-mini/dalle-mini")
     print("DALL-E mini baixado com sucesso!\n")
 
-    print("=== 2. Baixando VQGAN ===")
+    print("=== 2. Baixando DALL-E Mega (Pesado: ~5.2 GB) ===")
+    mega_model, mega_params = DalleBart.from_pretrained("dalle-mini/dalle-mega", dtype=jnp.float16, _do_init=False)
+    mega_processor = DalleBartProcessor.from_pretrained("dalle-mini/dalle-mega")
+    print("DALL-E Mega baixado com sucesso!\n")
+
+    print("=== 3. Baixando VQGAN ===")
     vqgan, vqgan_params = VQModel.from_pretrained("dalle-mini/vqgan_imagenet_f16_16384", _do_init=False)
     print("VQGAN baixado com sucesso!\n")
 
-    print("=== 3. Baixando CLIP ===")
+    print("=== 4. Baixando CLIP ===")
     clip, clip_params = FlaxCLIPModel.from_pretrained("openai/clip-vit-base-patch32", dtype=jnp.float16, _do_init=False)
     clip_processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
     print("CLIP baixado com sucesso!\n")
