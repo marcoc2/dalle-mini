@@ -3,6 +3,8 @@ import sys
 
 # Set environment variables for high performance downloading and CPU/GPU setup
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
+os.environ["HF_HUB_DOWNLOAD_TIMEOUT"] = "1200"
+os.environ["HF_HUB_ETAG_TIMEOUT"] = "120"
 
 # Monkeypatch transformers to avoid importing broken PyTorch
 import transformers.utils.import_utils as import_utils
