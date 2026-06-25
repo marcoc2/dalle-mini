@@ -379,9 +379,7 @@ class MainWindow(QMainWindow):
         self.processor = None
 
         self.setup_ui()
-
-        # Start loading models on startup
-        self.start_loading_models()
+        self.update_load_button_state(self.model_combo.currentIndex())
 
     def apply_dark_theme(self):
         # Set stylesheet with premium colors (Catppuccin Mocha inspired)
@@ -518,12 +516,33 @@ class MainWindow(QMainWindow):
             "DALL-E Mini (Leve, Rápido, ~1.7 GB)",
             "DALL-E Mega (Mais Detalhado, Pesado, ~5.2 GB)"
         ])
-        self.model_combo.currentIndexChanged.connect(self.change_model)
-        self.model_combo.setEnabled(False)  # Disabled until initial load finishes
+        self.model_combo.currentIndexChanged.connect(self.update_load_button_state)
+        self.model_combo.setEnabled(True)
+        
+        self.load_model_btn = QPushButton("Carregar Modelo")
+        self.load_model_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #a6e3a1;
+                color: #11111b;
+                font-weight: bold;
+                border-radius: 8px;
+                padding: 6px 15px;
+                font-size: 13px;
+            }
+            QPushButton:hover {
+                background-color: #94e2d5;
+            }
+            QPushButton:disabled {
+                background-color: #313244;
+                color: #7f849c;
+            }
+        """)
+        self.load_model_btn.clicked.connect(self.load_selected_model)
         
         settings_layout.addWidget(model_label)
         settings_layout.addWidget(self.model_combo, 1)
-        settings_layout.addStretch(2)
+        settings_layout.addWidget(self.load_model_btn)
+        settings_layout.addStretch(1)
         main_layout.addLayout(settings_layout)
 
         # --- Prompt Bar ---
@@ -561,7 +580,7 @@ class MainWindow(QMainWindow):
         self.progress_bar.setVisible(False)
         main_layout.addWidget(self.progress_bar)
 
-        self.status_label = QLabel("Inicializando aplicativo...")
+        self.status_label = QLabel("Aguardando carregamento de modelo. Selecione a versão e clique em 'Carregar Modelo'.")
         self.status_label.setStyleSheet("font-size: 13px; font-style: italic; color: #f9e2af;")
         main_layout.addWidget(self.status_label)
 
@@ -591,12 +610,36 @@ class MainWindow(QMainWindow):
         # --- Status Bar ---
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage("Aguardando carregamento de modelos...")
+        self.status_bar.showMessage("Selecione um modelo e clique em Carregar Modelo.")
 
     # --- Model Loading Logic ---
 
-    def start_loading_models(self):
-        self.loader_thread = ModelLoaderWorker()
+    def update_load_button_state(self, index):
+        model_id = "dalle-mini/dalle-mini" if index == 0 else "dalle-mini/dalle-mega"
+        if hasattr(self, 'model_assets') and self.model_assets is not None and self.model_assets.get("model_id") == model_id:
+            self.load_model_btn.setText("Modelo Carregado")
+            self.load_model_btn.setEnabled(False)
+        else:
+            self.load_model_btn.setText("Carregar Modelo")
+            self.load_model_btn.setEnabled(True)
+
+    def load_selected_model(self):
+        index = self.model_combo.currentIndex()
+        model_id = "dalle-mini/dalle-mini" if index == 0 else "dalle-mini/dalle-mega"
+        
+        self.status_label.setText(f"Iniciando carregamento do {model_id}...")
+        self.status_label.setStyleSheet("font-size: 13px; color: #f9e2af;")
+        self.status_bar.showMessage(f"Carregando {model_id}...")
+        
+        # Disable inputs during loading
+        self.prompt_input.setEnabled(False)
+        self.generate_btn.setEnabled(False)
+        self.model_combo.setEnabled(False)
+        self.load_model_btn.setEnabled(False)
+        self.load_model_btn.setText("Carregando...")
+        
+        # Start model loading worker thread
+        self.loader_thread = ModelLoaderWorker(model_id)
         self.loader_thread.status.connect(self.update_loading_status)
         self.loader_thread.failed.connect(self.handle_loading_failure)
         self.loader_thread.finished.connect(self.handle_loading_success)
@@ -611,11 +654,13 @@ class MainWindow(QMainWindow):
         self.status_label.setStyleSheet("font-size: 13px; color: #f38ba8; font-weight: bold;")
         self.status_bar.showMessage("Erro ao carregar modelo.")
         self.model_combo.setEnabled(True)
+        self.load_model_btn.setEnabled(True)
+        self.load_model_btn.setText("Carregar Modelo")
 
     def handle_loading_success(self, model_assets):
         self.model_assets = model_assets
 
-        # Update combobox selection to match loaded model (e.g. initial startup load)
+        # Update combobox selection to match loaded model
         model_id = model_assets.get("model_id", "dalle-mini/dalle-mini")
         index = 0 if model_id == "dalle-mini/dalle-mini" else 1
         self.model_combo.setCurrentIndex(index)
@@ -624,32 +669,11 @@ class MainWindow(QMainWindow):
         self.prompt_input.setEnabled(True)
         self.generate_btn.setEnabled(True)
         self.model_combo.setEnabled(True)
+        self.load_model_btn.setEnabled(False)
+        self.load_model_btn.setText("Modelo Carregado")
         self.status_label.setText(f"Modelo {model_id} pronto para gerar!")
         self.status_label.setStyleSheet("font-size: 13px; color: #a6e3a1;")
         self.status_bar.showMessage(f"Modelo {model_id} pronto.")
-
-    def change_model(self, index):
-        model_id = "dalle-mini/dalle-mini" if index == 0 else "dalle-mini/dalle-mega"
-        
-        # Check if already loaded
-        if hasattr(self, 'model_assets') and self.model_assets.get("model_id") == model_id:
-            return
-            
-        self.status_label.setText(f"Iniciando transição para {model_id}...")
-        self.status_label.setStyleSheet("font-size: 13px; color: #f9e2af;")
-        self.status_bar.showMessage(f"Carregando {model_id}...")
-        
-        # Disable all inputs during loading
-        self.prompt_input.setEnabled(False)
-        self.generate_btn.setEnabled(False)
-        self.model_combo.setEnabled(False)
-        
-        # Start model loading worker thread
-        self.loader_thread = ModelLoaderWorker(model_id)
-        self.loader_thread.status.connect(self.update_loading_status)
-        self.loader_thread.failed.connect(self.handle_loading_failure)
-        self.loader_thread.finished.connect(self.handle_loading_success)
-        self.loader_thread.start()
 
     # --- Generation Logic ---
 
@@ -715,6 +739,7 @@ class MainWindow(QMainWindow):
         self.prompt_input.setEnabled(True)
         self.generate_btn.setEnabled(True)
         self.model_combo.setEnabled(True)
+        self.update_load_button_state(self.model_combo.currentIndex())
         self.stop_btn.setVisible(False)
         self.progress_bar.setVisible(False)
 
