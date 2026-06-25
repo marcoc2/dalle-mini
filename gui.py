@@ -18,6 +18,8 @@ import_utils.is_torch_fx_available = lambda: False
 
 # Monkeypatch JAX compatibility layer for legacy Flax/dalle-mini on JAX 0.4.x
 import jax
+jax.config.update("jax_log_compiles", True)
+jax.config.update("jax_explain_cache_misses", True)
 import jax.core as jax_core
 jax.ShapedArray = jax_core.ShapedArray
 
