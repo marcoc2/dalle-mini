@@ -58,7 +58,6 @@ class ModelLoaderWorker(QThread):
             self.status.emit("Importando módulos DALL-E...")
             from dalle_mini import DalleBart, DalleBartProcessor
             from vqgan_jax.modeling_flax_vqgan import VQModel
-            from flax.jax_utils import replicate
 
             self.status.emit(f"Carregando processador para {self.model_id}...")
             processor = DalleBartProcessor.from_pretrained(self.model_id)
@@ -67,17 +66,15 @@ class ModelLoaderWorker(QThread):
             model, params = DalleBart.from_pretrained(
                 self.model_id, dtype=jnp.float16, _do_init=False
             )
-            params = replicate(params)
 
             self.status.emit("Carregando pesos do VQGAN (~300 MB)...")
             vqgan, vqgan_params = VQModel.from_pretrained(
                 "dalle-mini/vqgan_imagenet_f16_16384", _do_init=False
             )
-            vqgan_params = replicate(vqgan_params)
 
             self.status.emit("Criando funções compiladas do JAX...")
             
-            @partial(jax.pmap, axis_name="batch", static_broadcasted_argnums=(3, 4, 5, 6))
+            @partial(jax.jit, static_argnums=(3, 4, 5, 6))
             def p_generate(tokenized_prompt, key, params, top_k, top_p, temperature, condition_scale):
                 return model.generate(
                     **tokenized_prompt,
@@ -89,7 +86,7 @@ class ModelLoaderWorker(QThread):
                     condition_scale=condition_scale,
                 )
 
-            @partial(jax.pmap, axis_name="batch")
+            @jax.jit
             def p_decode(indices, params):
                 return vqgan.decode_code(indices, params=params)
 
@@ -130,12 +127,8 @@ class GenerationWorker(QThread):
 
     def run(self):
         try:
-            from flax.jax_utils import replicate
-            from flax.training.common_utils import shard_prng_key
-
             self.progress.emit(2, "Processando prompt...")
-            tokenized_prompts = self.processor([self.prompt])
-            tokenized_prompt = replicate(tokenized_prompts)
+            tokenized_prompt = self.processor([self.prompt])
 
             # Setup PRNG key
             seed = random.randint(0, 2**32 - 1)
@@ -160,7 +153,7 @@ class GenerationWorker(QThread):
                 # Generate image indices
                 encoded_images = self.p_generate(
                     tokenized_prompt,
-                    shard_prng_key(subkey),
+                    subkey,
                     self.params,
                     None, None, None, 10.0
                 )
